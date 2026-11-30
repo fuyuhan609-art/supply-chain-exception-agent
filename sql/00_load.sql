@@ -28,7 +28,3 @@ CREATE OR REPLACE TABLE payments AS
 SELECT * FROM read_csv_auto('data/olist_order_payments_dataset.csv');
 
 
-
--- 接着照这个格式写另外 8 张表：
--- customers, order_items, order_payments, order_reviews,
--- products, sellers, geolocation, category_translation
