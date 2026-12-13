@@ -1,0 +1,34 @@
+order_id,delay_days,score,customer_state,seller_states,n_sellers,n_items,categories,seller_ids,comment_title,comment_message
+808c4b75909ba91f23c1ef928f396822,15,1.0,MG,SP,1,1,bed_bath_table,41b39e28db005d9731d9d485a83b4c38,,Pessimo 
+8375044308874af1c50719ecaee3786d,7,1.0,SP,RJ,1,1,auto,863d2ebcd347ce4922de7a0f9a5581d6,,"Ainda nao recebi meu produto, que seria entregue ate dia 12 de janeiro de 2018
+"
+37998721893fc9117c5d69637031b515,7,1.0,BA,SP,1,1,garden_tools,1f50f920176fa81dab994f9023523100,Má relação com cliente,"Nao fui informada da tentativa de entrega, meu produto retornou ao remetente e a lannister.com não tinha noção do acontecido. Busquei informações nos correios!!!"
+d483bb3f567fb6178f1c27240a01f44d,6,1.0,RJ,SP,1,1,electronics,2e90cb1677d35cfe24eef47d441b7c87,,"Meu produto não chegou, já fiz 2 solicitações e o prazo de resposta venceu a 4 dias e ninguém entra em contato"
+9f1887ee4f71cd4db972aeac47ca54f7,1,1.0,BA,SP,1,1,sports_leisure,6d66611d7c44cc30ce351abc49a68421,Atraso na entrega ,Ainda não recebi o produto é já se passou o prazo solicitado.
+df61cd26aece2f40eb66883de3a81e1f,13,1.0,RJ,PR,1,1,toys,e0878efa0e0b7e5313ac0b43bc04c081,,O produto não chegou ainda
+3ae0851b6ee221c9db69aa800b869e3f,11,1.0,CE,RJ,1,1,watches_gifts,056b4ada5bbc2c50cc7842547dda6b51,,Há uma grande dificuldade em contactar o fornecedor para resolver qualquer problema.
+3699ca6aff3879a2990159cd64537303,5,1.0,PE,RJ,1,2,unknown,b74d1c09cb380e1d03a6f859c6f4224b,nao e pontual,nao recebi meu produto
+c25b7410c11056133dd5908057f4ce6a,7,2.0,RS,PR,1,1,furniture_decor,77530e9772f57a62c906e1c21538ab82,,Fiquei esperando um mês pela minha compra e hoje recebo a confirmação de cancelamento da minha compra. Esperei esse tempo todo pelo produto e agora não vou receber.
+be9d88133ac0473fda4ebbdc48d5140c,8,1.0,MG,SP,1,1,toys,4a3ca9315b744ce9f8e9374361493884,,"Ainda não recebi o produto e solicitei que a loja verificasse o que ocorreu entre as transferência entre correios e esperei 48 horas e até agora não me deram um retorno,é um presente para Páscoa"
+0a05e512c3e656802c930be4c1766c2a,8,2.0,SP,SP,1,1,perfumery,cc419e0650a3c5ba77189a1882b7556a,Nao recebi,muita demora comprei a fruteira e maos de um mes pra entrega insatisfeira . Meu pinceis comprei estava na data pra entrega e nao entregaram passou a data e ate agora nada 
+443038d9ed6b74bc4f7bfa679ce81bf1,32,1.0,RJ,SP,1,1,office_furniture,7c67e1448b00f6e969d365cea6b010ab,,"O produto não chegou à unidade dos correios. Invés de tomar a responsabilidade para si e estonar o valor, a loja disse que só faria o estorno após receber de volta o objeto. Sou cliente não entregador"
+fc8c929edfce9cac492eaf36ee0968b4,8,1.0,SP,SP,1,1,electronics,b4a476fbd28de64b1e347abf9089366a,,"ainda não entregaram meu produto, apenas o outros que avia comprado junto, mas o cabo HDMI NÃO foi entregue"
+d6a6ab6b5f102f746569eb2c620e8be6,18,2.0,SC,SP,1,1,health_beauty,cc419e0650a3c5ba77189a1882b7556a,,péssima entrega
+e5d4c985cfb24d8e62045041e4df6087,3,1.0,SP,SP,1,1,sports_leisure,76d5af76d0271110f9af36c92573f765,,Postou o produto na véspera da data estipulada para entrega.
+40177473ba36616817cf3e1c3a0643ed,2,2.0,SP,SP,1,1,housewares,c68fb906c8f4b4b946d8386bfa6e5467,,"Usemos recebi antes do prazo
+Desta vez atrasou pelos correios tudo bem,mas enviei duas vezes pedido pra saber o que ocorreu e não tive resposta "
+6d8d761e59ad4c88b15467b203d3367e,13,1.0,PE,SP,1,1,bed_bath_table,4a3ca9315b744ce9f8e9374361493884,,Não comprarei mais nada no app do shptime que não seja vendido e entregue pelo baratheon. Estou no aguardo de uma resposta!
+0cfb8d2b2200481e6ce460c76ffa262d,9,2.0,ES,SP,1,1,sports_leisure,a17f621c590ea0fab3d5d883e1630ec6,,"Não posso opinar, pois ainda não entregaram o produto, sendo que o cartão já chegou, já até utilizei em outras lojas e inclusive já paguei a fatura."
+b74fdd0e8b23aa49b5d32de02043bf69,7,1.0,MS,SP,1,1,pet_shop,2e90cb1677d35cfe24eef47d441b7c87,,"Atraso na entrega, até o momento nao recebi o meu produto."
+b516aaa690f572fbb0bcd7159d394115,9,1.0,RJ,SP,1,1,housewares,53e4c6e0f4312d4d2107a8c9cddf45cd,,Até o momento não recebi o produto pago 
+9ab0996e3fa56c0c453bdaa598164273,49,1.0,BA,SP,1,1,office_furniture,7c67e1448b00f6e969d365cea6b010ab,,depende de cliente 
+9aad86a646fc47633629fbc7d2c2cfec,4,1.0,PE,SP,1,1,health_beauty,d9e7e7778b32987280a6f2cb9a39c57d,,"demora na emisão de nota fiscal, e demora na entrega, produto deveria chegar no maximo dia 19/02 , hoje 21/02 produto não chegou a unidade de Recife PE, imagina quando vai chegar em minha casa?
+"
+36b33af016121e29d4fa1c46c492f656,19,1.0,PA,SC,1,1,auto,0417b067eeab773d2f7061a726dc477f,,Ainda não recebi o produto. 
+15150ddeaa74db28d29ed2ce89330311,6,2.0,GO,SP,1,3,bed_bath_table,1835b56ce799e6a4dc4eddc053f04066,,Acho que está demorando muito
+e74d46b7bf8761d0fabbb6bb8b94ea82,12,1.0,RJ,SP,1,1,furniture_decor,0bf0150d5b9d60d9cd2906003332f085,,Até o momento não recebi o produto 
+75317b0ece497c2c9f9e9ed06889a90b,1,1.0,SP,SP,1,1,baby,45ba18c210d42734ec52c0c1c574e9ee,,Produto veio faltando duas peças e eu pedi a troca e até agora nada nem resposta
+c91097d5f017e8117c4930db4bc51c66,14,1.0,BA,SP,1,1,baby,1f9ab4708f3056ede07124aad39a2554,Reclamação ,"Estou extremamente chateada com a compra, pois até agora não tenho notícias de onde andam os produtos. O prazo de entrega já extrapolou e nada. Quero que tomem providências urgentes."
+c12658dc350b49b1970455764f1137f3,8,1.0,SC,SP,1,1,sports_leisure,821fb029fc6e495ca4f08a35d51e53a5,,AINDA NAO RECEBI MINHA MERCADORIA
+47aae990d1ea088fd601ee94fcdfe652,10,1.0,SP,SP,1,1,health_beauty,f7ba60f8c3f99e7ee4042fdef03b70c4,," Estou a dias esperando a mercadoria , já fui no correios , e não deixaram retirar !!! "
+31c2a1051b9b9899d82d9b980ec8775d,19,1.0,SP,SP,1,1,baby,2d50d6282f8aa2257819a77bfaa0efe0,,"Fiquei acompanhado o produto é ele estálava parado em Ribeirão Preto desdo dia 27 de fevereiro. Só agora, depois da data que está vindo pra São Paulo."
