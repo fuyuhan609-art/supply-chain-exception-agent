@@ -54,7 +54,7 @@ def classify(review: str) -> tuple[dict | None, str, object]:
     """调一次模型，返回 (解析后的 dict 或 None, 原始字符串, usage)。"""
     # ③ 调用：response_format 打开 JSON 模式，保证返回的是合法 JSON 字符串
     response = client.chat.completions.create(
-        model="deepseek-chat",
+        model="deepseek-flash",
         max_tokens=300,
         response_format={"type": "json_object"},
         messages=[
@@ -106,3 +106,4 @@ for n in numbers:
     print(f"primary_cause: {result.get('primary_cause')}  confidence: {result.get('confidence')}")
     print("evidence:", result.get("evidence"))
     print(f"tokens: 输入 {usage.prompt_tokens} / 输出 {usage.completion_tokens}")
+    

@@ -31,7 +31,7 @@ review = row["comment_message"]
 
 # ③ 调用：OpenAI 格式里 system 是 messages 的第一条（Claude 是单独的 system= 参数）
 response = client.chat.completions.create(
-    model="deepseek-chat",
+    model="deepseek-flash",
     max_tokens=200,  # 一句话够用；太小会被截断，finish_reason 会变成 length
     messages=[
         {"role": "system", "content": "你是电商客服分析员。用一句中文说出顾客在抱怨什么。"},
