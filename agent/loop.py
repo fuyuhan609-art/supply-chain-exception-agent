@@ -25,26 +25,47 @@ if api_key is None:
     sys.exit("没读到 DEEPSEEK_API_KEY：检查仓库根目录的 .env 和变量名")
 client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
 
-# 最大 API 调用次数。正常一单 2 次（查一次工具 + 给结论），5 次留出出错重试的余量
+# 最大 API 调用次数。正常一单 2 次（同时调两个工具 + 给结论），5 次留出出错重试的余量
 MAX_API_CALLS = 5
 
-# 和 classify_review.py 的区别：那时模型只看得到评论，现在能查字段，所以写的是字段规则
-# （来自 notes/attribution-taxonomy.md）
+# 字段 + 评论都能看到了，规则用 notes/attribution-taxonomy.md 的完整版
 SYSTEM_PROMPT = """你是巴西电商平台延迟订单的归因分析员。用户给你一个订单 ID，你判断延迟主要出在哪个环节。
 
-先用工具查询订单事实，再判断。不要编造工具没有返回的数据。
+## 先收集证据
+两个工具都要调用，并且在同一次回复里同时发出这两个调用：
+- get_order_facts：订单的日期和派生字段（seller_handover_days、transit_days、delay_days 等）
+- get_reviews：顾客评论（葡萄牙语原文，可能有 0 条或多条，内容可能为 null）
+只根据工具返回的内容判断，不要编造数据。
 
-primary_cause 只能取下面的值之一，按顺序检查，取第一个符合的：
-1. seller_fulfillment（卖家环节）：seller_handover_days > 0，卖家晚于截止日才交给物流。
-2. logistics（物流环节）：seller_handover_days <= 0 且 transit_days > 15。
-3. delivery_promise（承诺环节）：seller_handover_days <= 0 且 transit_days <= 15，但 delay_days > 0。
-4. unknown（无法判断）：查不到订单，或者判断需要的字段缺失。
+## 再判断 primary_cause
+按下面的顺序检查，取第一个符合的：
+0. unknown（先检查）：评论内容和字段矛盾（例如评论说订单已取消，但 order_status 是 delivered），
+   或者评论把问题指向卖家和物流以外的一方（例如顾客自己）。
+1. product_fulfillment：评论明确说商品缺件、少件、发错，或者同一订单里其他商品到了、某件没到。
+   只说「没收到」不算。
+2. seller_fulfillment：seller_handover_days > 0（卖家晚于截止日交给物流），
+   或者评论明确说卖家迟迟不发货、开票（nota fiscal）慢。
+3. logistics：seller_handover_days <= 0 且 transit_days > 15（准时订单 90% 的运输在 15 天以内），
+   或者评论点名邮政（Correios）、快递、包裹滞留、无法取件。
+4. delivery_promise：seller_handover_days <= 0 且 transit_days <= 15，但 delay_days > 0，
+   也就是各环节都正常，只是预计送达日期定得太紧。
+5. unknown：查不到订单，或者以上都不符合。
+不要根据延迟天数本身推断责任方。
 
-你看不到顾客评论，所以不要猜测商品缺件、发错货之类的问题。
+## confidence
+- high：字段和评论指向同一个环节。
+- medium：只有一方有证据（例如字段显示运输超长，评论只说「还没收到」）。
+- low：字段和评论指向不同环节（按上面的顺序归类，但必须在 evidence 里写出冲突），或者证据很少。
 
-用中文回答，格式：
+## secondary_tags（可以为空）
+- no_response：评论说联系卖家或平台后没有回复。
+- field_only：只有字段证据，评论没有提到任何环节。
+
+## 输出格式（中文）
 primary_cause: <取值>
-理由：<一到两句话，引用具体的字段数字>"""
+confidence: <high / medium / low>
+secondary_tags: <逗号分隔，没有就写 无>
+evidence: <一到三句话：引用具体字段数字，以及评论里的关键原话（葡萄牙语）；有冲突时写明冲突>"""
 
 
 def execute_tool(call) -> dict:

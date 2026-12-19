@@ -88,6 +88,36 @@ def get_order_facts(order_id: str) -> dict:
     return {col: _to_jsonable(val) for col, val in zip(columns, row)}
 
 
+# 一单可能有 0 条、1 条或多条评论（Olist 里 547 单有多条，768 单没有评论）
+REVIEWS_SQL = """
+SELECT review_score,
+       review_comment_title,
+       review_comment_message,
+       CAST(review_creation_date AS DATE) AS review_date
+FROM reviews
+WHERE order_id = ?
+ORDER BY review_creation_date
+"""
+
+
+def get_reviews(order_id: str) -> dict:
+    """查一单的全部评论。没有评论返回空列表；订单本身不存在返回 error。"""
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        # 先确认订单存在：否则「假 ID」和「真订单但没评论」都会返回空列表，模型分不清
+        exists = con.execute("SELECT 1 FROM orders WHERE order_id = ?", [order_id]).fetchone()
+        if exists is None:
+            return {"error": "order_not_found", "order_id": order_id}
+
+        cur = con.execute(REVIEWS_SQL, [order_id])
+        rows = cur.fetchall()  # 多行 → fetchall；0 行时是空列表 []
+        columns = [d[0] for d in cur.description]
+
+    # 每一行转成一个 dict。只打分不写字的评论，message 是 None → json 里变成 null，原样保留
+    reviews = [{col: _to_jsonable(val) for col, val in zip(columns, row)} for row in rows]
+    # 空列表不是错误：这单的事实就是「顾客没有写评论」
+    return {"order_id": order_id, "n_reviews": len(reviews), "reviews": reviews}
+
+
 # ---------------------------------------------------------------------------
 # Part B：工具说明书（发给模型的 tools 参数）
 # 模型只看得到这一部分：name 决定它怎么称呼工具，description 决定它什么时候调用，
@@ -117,11 +147,34 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_reviews",
+            "description": (
+                "查询一个订单的顾客评论：评分（1–5）、评论标题、评论内容（葡萄牙语原文）和发布日期。"
+                "一单可能有 0 条或多条评论；只打分不写字时内容为 null。"
+                "需要顾客的说法来判断时调用，例如商品缺件或发错、快递问题、联系不上卖家、"
+                "评论和订单字段是否矛盾。不包含订单日期等字段。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "order_id": {
+                        "type": "string",
+                        "description": "完整的 32 位订单 ID，例如 be9d88133ac0473fda4ebbdc48d5140c",
+                    },
+                },
+                "required": ["order_id"],
+            },
+        },
+    },
 ]
 
-# 名字 → 函数 的映射。明天的循环收到 tool_calls 时，按 function.name 在这里找函数执行
+# 名字 → 函数 的映射。循环收到 tool_calls 时，按 function.name 在这里找函数执行
 TOOL_FUNCTIONS = {
     "get_order_facts": get_order_facts,
+    "get_reviews": get_reviews,
 }
 
 
@@ -135,3 +188,12 @@ if __name__ == "__main__":
     for oid in ids:
         # 传给模型时也是这样：结果 dict → json.dumps 成字符串 → 放进 role: "tool" 的 content
         print(json.dumps(get_order_facts(oid), ensure_ascii=False, indent=2))
+
+    print("\n----- get_reviews -----")
+    for oid in [
+        "be9d88133ac0473fda4ebbdc48d5140c",  # #10：1 条，提到 correios 转运
+        "0035246a40f520710769010f752e7507",  # 有 2 条评论的订单
+        "00143d0f86d6fbd9f9b38ab440ac16f5",  # 没有评论的订单：预期 reviews = []
+        "abc",                               # 假 ID：预期 order_not_found
+    ]:
+        print(json.dumps(get_reviews(oid), ensure_ascii=False, indent=2))
