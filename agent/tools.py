@@ -30,7 +30,8 @@ WITH item_agg AS (
     SELECT i.order_id,
            CAST(MAX(i.shipping_limit_date) AS DATE)                 AS limit_date,
            COUNT(*)                                                 AS n_items,
-           STRING_AGG(DISTINCT s.seller_state, ',')                 AS seller_states
+           STRING_AGG(DISTINCT s.seller_state, ',')                 AS seller_states,
+           STRING_AGG(DISTINCT i.seller_id, ',')                    AS seller_ids
     FROM items i
     JOIN sellers s ON s.seller_id = i.seller_id
     WHERE i.order_id = ?
@@ -46,6 +47,7 @@ SELECT o.order_id,
        o.order_status,
        c.customer_state,
        ia.seller_states,
+       ia.seller_ids,
        ia.n_items,
        p.payment_total,
        CAST(o.order_purchase_timestamp      AS DATE) AS purchase_date,
@@ -118,6 +120,45 @@ def get_reviews(order_id: str) -> dict:
     return {"order_id": order_id, "n_reviews": len(reviews), "reviews": reviews}
 
 
+# 先压成「一个卖家的一单 = 一行」再算比率：items 是一件商品一行，
+# 直接 COUNT 会把 #10 卖家的 1,772 单数成 1,949
+SELLER_STATS_SQL = """
+WITH seller_orders AS (
+    SELECT i.seller_id,
+           i.order_id,
+           d.delay_days,                                                      -- > 0 = 晚于承诺
+           date_diff('day', CAST(MAX(i.shipping_limit_date) AS DATE),
+                            CAST(o.order_delivered_carrier_date AS DATE)) AS handover_days  -- > 0 = 卖家交晚了
+    FROM items i
+    JOIN delivered_orders d ON d.order_id = i.order_id   -- 视图：只含已签收订单
+    JOIN orders o           ON o.order_id = i.order_id
+    GROUP BY i.seller_id, i.order_id, d.delay_days, o.order_delivered_carrier_date
+)
+-- 带 FILTER 的列只统计这个卖家，不带的统计全站，所以一次查询两边都有
+SELECT COUNT(*) FILTER (WHERE seller_id = ?)                                                      AS n_orders,
+       ROUND(100.0 * AVG(CAST(delay_days > 0 AS INTEGER))    FILTER (WHERE seller_id = ?), 2)     AS delay_rate_pct,
+       ROUND(100.0 * AVG(CAST(handover_days > 0 AS INTEGER)) FILTER (WHERE seller_id = ?), 2)     AS late_handover_rate_pct,
+       ROUND(AVG(handover_days)                              FILTER (WHERE seller_id = ?), 2)     AS avg_handover_days,
+       ROUND(100.0 * AVG(CAST(delay_days > 0 AS INTEGER)), 2)                                     AS overall_delay_rate_pct,
+       ROUND(100.0 * AVG(CAST(handover_days > 0 AS INTEGER)), 2)                                  AS overall_late_handover_rate_pct
+FROM seller_orders
+"""
+
+
+def get_seller_stats(seller_id: str) -> dict:
+    """查一个卖家的历史表现。没有已签收订单时 n_orders = 0、比率为 None；卖家不存在返回 error。"""
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        # 先确认卖家存在：否则「假 ID」和「真卖家但没有已签收订单」都是 n_orders = 0，模型分不清
+        exists = con.execute("SELECT 1 FROM sellers WHERE seller_id = ?", [seller_id]).fetchone()
+        if exists is None:
+            return {"error": "seller_not_found", "seller_id": seller_id}
+
+        cur = con.execute(SELLER_STATS_SQL, [seller_id] * 4)  # SQL 里有 4 个 ?
+        row = cur.fetchone()  # 没有 GROUP BY 的聚合永远返回一行
+        columns = [d[0] for d in cur.description]
+    return {"seller_id": seller_id, **dict(zip(columns, row))}
+
+
 # ---------------------------------------------------------------------------
 # Part B：工具说明书（发给模型的 tools 参数）
 # 模型只看得到这一部分：name 决定它怎么称呼工具，description 决定它什么时候调用，
@@ -132,7 +173,7 @@ TOOLS = [
                 "查询一个订单的时间线事实：下单、卖家交接截止（limit_date）、交给物流（carrier_date）、"
                 "签收、预计送达日期，以及派生字段 delay_days（>0 表示晚于承诺）、"
                 "seller_handover_days（>0 表示卖家晚于截止日交给物流）、transit_days（物流运输天数），"
-                "还有订单状态、金额、买卖双方所在州。"
+                "还有订单状态、金额、买卖双方所在州、卖家 ID（seller_ids，多个用逗号分隔）。"
                 "在判断延迟责任环节（卖家 / 物流 / 承诺）之前先调用。不包含评论内容。"
             ),
             "parameters": {
@@ -169,12 +210,40 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_seller_stats",
+            "description": (
+                "查询一个卖家的历史表现（只统计已签收订单）：订单数 n_orders、延迟率 delay_rate_pct、"
+                "晚交接率 late_handover_rate_pct、平均交接天数 avg_handover_days（负数表示提前），"
+                "以及全站对比值 overall_*。带 _pct 的字段是百分数，9.71 表示 9.71%。"
+                "当订单显示卖家晚交接（seller_handover_days > 0），需要判断是偶发还是一贯时调用。"
+                "延迟率包含物流造成的延迟，晚交接率主要反映卖家自己；n_orders 很小时比率不稳定。"
+                "不包含单个订单的信息。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "seller_id": {
+                        "type": "string",
+                        "description": (
+                            "完整的 32 位卖家 ID，来自 get_order_facts 的 seller_ids；"
+                            "有多个卖家时每次只传一个"
+                        ),
+                    },
+                },
+                "required": ["seller_id"],
+            },
+        },
+    },
 ]
 
 # 名字 → 函数 的映射。循环收到 tool_calls 时，按 function.name 在这里找函数执行
 TOOL_FUNCTIONS = {
     "get_order_facts": get_order_facts,
     "get_reviews": get_reviews,
+    "get_seller_stats": get_seller_stats,
 }
 
 
@@ -197,3 +266,11 @@ if __name__ == "__main__":
         "abc",                               # 假 ID：预期 order_not_found
     ]:
         print(json.dumps(get_reviews(oid), ensure_ascii=False, indent=2))
+
+    print("\n----- get_seller_stats -----")
+    for sid in [
+        "4a3ca9315b744ce9f8e9374361493884",  # #10 的卖家：预期 1772 / 9.71 / 3.67 / -3.13
+        "001e6ad469a905060d959994f1b41e4f",  # 真实卖家，没有已签收订单：预期 n_orders = 0
+        "abc",                               # 假 ID：预期 seller_not_found
+    ]:
+        print(json.dumps(get_seller_stats(sid), ensure_ascii=False, indent=2))

@@ -15,7 +15,7 @@
 | --- | --- | --- | --- |
 | `get_order_facts` | 查一个订单的时间线、状态和各环节天数 | agent | 已实现 |
 | `get_reviews` | 查一个订单的顾客评分和评论原文 | agent | 已实现 |
-| `get_seller_stats` | 查一个卖家的历史表现，看这次晚交是偶发还是一贯 | agent | 12/23 |
+| `get_seller_stats` | 查一个卖家的历史表现，看这次晚交是偶发还是一贯 | agent | 已实现 |
 | `get_state_baseline` | 查一个州的正常运输时间，看这次运输算不算异常 | agent | 12/25 |
 | `list_delayed_orders` | 分页列出所有延迟订单 | 批量脚本 | 12/26 |
 
@@ -29,6 +29,7 @@
 | --- | --- |
 | `order_id`、`order_status` | 订单 ID、订单状态 |
 | `customer_state`、`seller_states` | 顾客所在州；卖家所在州（多个用逗号分隔） |
+| `seller_ids` | 卖家 ID（多个用逗号分隔），用来调用 `get_seller_stats` |
 | `n_items`、`payment_total` | 商品件数；支付总额 |
 | `purchase_date` | 下单日期 |
 | `limit_date` | 卖家交接截止日期 |
@@ -63,7 +64,7 @@
 
 - **用途**：订单显示卖家晚交接时，查这个卖家的历史表现。
 - **参数**：`seller_id`（string，必填），完整的 32 位卖家 ID。
-- **前置改动**：`get_order_facts` 目前不返回 `seller_id`，agent 拿不到这个参数。实现时要先给它加上 `seller_ids`（一单可能有多个卖家）。
+- **参数来源**：`get_order_facts` 返回的 `seller_ids`；一单有多个卖家时，每个卖家各调用一次。
 - **返回字段**：
 
 | 字段 | 含义 | #10 的卖家 |
@@ -73,10 +74,10 @@
 | `delay_rate_pct` | 延迟率，**混有物流的责任** | 9.71 |
 | `late_handover_rate_pct` | 晚交接率，**主要反映卖家自己** | 3.67 |
 | `avg_handover_days` | 平均交接天数，负数表示提前 | -3.13 |
-| `overall_delay_rate_pct` | 全站延迟率，用来对比 | 6.77 |
+| `overall_delay_rate_pct` | 全站延迟率，用来对比 | 6.69 |
 | `overall_late_handover_rate_pct` | 全站晚交接率，用来对比 | 5.73 |
 
-- **计算口径**：一单有多个卖家时，每个卖家各算一单；交接截止取该卖家在这一单里最晚的 `shipping_limit_date`。
+- **计算口径**：一单有多个卖家时，每个卖家各算一单，全站对比值也按这个口径，所以全站延迟率是 6.69，而不是按订单算的 6.77；交接截止取该卖家在这一单里最晚的 `shipping_limit_date`。
 - **样本量**：2,970 个有已签收订单的卖家里，1,733 个不到 10 单，比率不稳定，所以必须返回 `n_orders`。
 - **没有数据时**：卖家存在但没有已签收订单（125 个）→ `n_orders: 0`，该卖家的比率和平均值为 null，不算错误。
 - **出错时**：卖家不存在 → `{"error": "seller_not_found", "seller_id": "..."}`
