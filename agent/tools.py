@@ -159,6 +159,42 @@ def get_seller_stats(seller_id: str) -> dict:
     return {"seller_id": seller_id, **dict(zip(columns, row))}
 
 
+# 延迟率用全部已签收订单，中位数和 p90 只用准时订单：
+# 两种口径用 FILTER 分开，不能写进最外层 WHERE（那样延迟率会变成 0）
+STATE_BASELINE_SQL = """
+WITH state_orders AS (
+    -- 一单 = 一行
+    SELECT c.customer_state,
+           d.delay_days,
+           date_diff('day', CAST(o.order_delivered_carrier_date AS DATE), d.delivered_date) AS transit_days
+    FROM delivered_orders d
+    JOIN orders o    ON o.order_id = d.order_id
+    JOIN customers c ON c.customer_id = o.customer_id
+)
+SELECT COUNT(*) FILTER (WHERE customer_state = ?) AS n_orders,
+       ROUND(100.0 * AVG(CAST(delay_days > 0 AS INTEGER)) FILTER (WHERE customer_state = ?), 2) AS delay_rate_pct,
+       MEDIAN(transit_days)             FILTER (WHERE customer_state = ? AND delay_days <= 0) AS median_transit_days,
+       QUANTILE_CONT(transit_days, 0.9) FILTER (WHERE customer_state = ? AND delay_days <= 0) AS p90_transit_days,
+       ROUND(100.0 * AVG(CAST(delay_days > 0 AS INTEGER)), 2) AS overall_delay_rate_pct
+FROM state_orders
+"""
+
+
+def get_state_baseline(customer_state: str) -> dict:
+    """查一个州的延迟率和准时订单的运输天数基准。州不存在返回 error。"""
+    state = customer_state.strip().upper()  # 模型可能传 'rj' 或 ' RJ '，统一成 'RJ'；下面都用 state
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        # 先确认这个州存在：否则假州会得到 n_orders = 0，看起来像真的
+        exists = con.execute("SELECT 1 FROM customers WHERE customer_state = ? LIMIT 1", [state]).fetchone()
+        if exists is None:
+            return {"error": "state_not_found", "customer_state": state}
+
+        cur = con.execute(STATE_BASELINE_SQL, [state] * 4)  # SQL 里有 4 个 ?
+        row = cur.fetchone()
+        columns = [d[0] for d in cur.description]
+    return {"customer_state": state, **dict(zip(columns, row))}
+
+
 # ---------------------------------------------------------------------------
 # Part B：工具说明书（发给模型的 tools 参数）
 # 模型只看得到这一部分：name 决定它怎么称呼工具，description 决定它什么时候调用，
@@ -237,6 +273,30 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_state_baseline",
+            "description": (
+                "查询顾客所在州的配送基准（只统计已签收订单）：订单数 n_orders、延迟率 delay_rate_pct、"
+                "准时订单运输天数的中位数 median_transit_days（通常多久）和 90% 分位 p90_transit_days（多久算异常），"
+                "以及全站延迟率 overall_delay_rate_pct。带 _pct 的字段是百分数，4.49 表示 4.49%。"
+                "需要判断一单的 transit_days 对该州来说是否异常时调用，"
+                "例如区分物流运输过慢和预计送达日期定得太紧。n_orders 很小时基准不稳定。"
+                "不包含单个订单的信息。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "customer_state": {
+                        "type": "string",
+                        "description": "两位巴西州代码，例如 SP，来自 get_order_facts 的 customer_state",
+                    },
+                },
+                "required": ["customer_state"],
+            },
+        },
+    },
 ]
 
 # 名字 → 函数 的映射。循环收到 tool_calls 时，按 function.name 在这里找函数执行
@@ -244,6 +304,7 @@ TOOL_FUNCTIONS = {
     "get_order_facts": get_order_facts,
     "get_reviews": get_reviews,
     "get_seller_stats": get_seller_stats,
+    "get_state_baseline": get_state_baseline,
 }
 
 
@@ -274,3 +335,12 @@ if __name__ == "__main__":
         "abc",                               # 假 ID：预期 seller_not_found
     ]:
         print(json.dumps(get_seller_stats(sid), ensure_ascii=False, indent=2))
+
+    print("\n----- get_state_baseline -----")
+    for st in [
+        "SP",  # 预期 40494 / 4.49 / 中位数 4 / p90 10
+        "rj",  # 故意小写：预期 RJ，12350 / 12.11 / 8 / 16
+        "MG",  # #10 的州：预期 11354 / 4.57 / 7 / 14
+        "XX",  # 假州：预期 state_not_found
+    ]:
+        print(json.dumps(get_state_baseline(st), ensure_ascii=False, indent=2))
