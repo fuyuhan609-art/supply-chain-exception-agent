@@ -17,7 +17,7 @@
 | `get_reviews` | 查一个订单的顾客评分和评论原文 | agent | 已实现 |
 | `get_seller_stats` | 查一个卖家的历史表现，看这次晚交是偶发还是一贯 | agent | 已实现 |
 | `get_state_baseline` | 查一个州的正常运输时间，看这次运输算不算异常 | agent | 已实现 |
-| `list_delayed_orders` | 分页列出所有延迟订单 | 批量脚本 | 12/26 |
+| `list_delayed_orders` | 分页列出所有延迟订单 | 批量脚本 | 已实现 |
 
 ## 1. get_order_facts(order_id)
 

@@ -195,6 +195,36 @@ def get_state_baseline(customer_state: str) -> dict:
     return {"customer_state": state, **dict(zip(columns, row))}
 
 
+# 给批量脚本用的「名单」：先数一共几单，再按页取。
+# 只要延迟订单，所以直接用 WHERE（不像上面要同时算两种口径，才用 FILTER）
+DELAYED_TOTAL_SQL = "SELECT COUNT(*) FROM delivered_orders WHERE delay_days > 0"
+
+DELAYED_PAGE_SQL = """
+SELECT d.order_id, d.delay_days, c.customer_state
+FROM delivered_orders d
+JOIN orders o    ON o.order_id = d.order_id
+JOIN customers c ON c.customer_id = o.customer_id
+WHERE d.delay_days > 0
+ORDER BY d.order_id   -- 固定顺序，翻页才不会重复或遗漏
+LIMIT ? OFFSET ?
+"""
+
+
+def list_delayed_orders(limit: int = 100, offset: int = 0) -> dict:
+    """分页列出已签收的延迟订单。给批量脚本用，不放进 TOOLS。"""
+    if limit < 1 or offset < 0:
+        return {"error": "invalid_arguments", "message": "limit 必须 >= 1，offset 必须 >= 0"}
+    limit = min(limit, 100)  # 一页最多 100 单，超过就按 100 处理
+
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        total = con.execute(DELAYED_TOTAL_SQL).fetchone()[0]  # 从 (6534,) 里取出数字
+        cur = con.execute(DELAYED_PAGE_SQL, [limit, offset])  # 顺序和 SQL 里的 ? 一致
+        rows = cur.fetchall()
+        columns = [d[0] for d in cur.description]
+    orders = [dict(zip(columns, row)) for row in rows]  # 每一行转成一个 dict
+    return {"total": total, "limit": limit, "offset": offset, "orders": orders}
+
+
 # ---------------------------------------------------------------------------
 # Part B：工具说明书（发给模型的 tools 参数）
 # 模型只看得到这一部分：name 决定它怎么称呼工具，description 决定它什么时候调用，
@@ -344,3 +374,10 @@ if __name__ == "__main__":
         "XX",  # 假州：预期 state_not_found
     ]:
         print(json.dumps(get_state_baseline(st), ensure_ascii=False, indent=2))
+
+    print("\n----- list_delayed_orders -----")
+    print(json.dumps(list_delayed_orders(limit=2), ensure_ascii=False, indent=2))  # 预期 total = 6534
+    big = list_delayed_orders(limit=500)
+    print("limit=500 →", big["limit"], len(big["orders"]))     # 预期 100 100
+    print("limit=0   →", list_delayed_orders(limit=0))         # 预期 invalid_arguments
+    print("offset=99999 →", list_delayed_orders(offset=99999))  # 预期 orders = []
