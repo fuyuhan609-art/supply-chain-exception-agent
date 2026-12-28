@@ -32,9 +32,12 @@ MAX_API_CALLS = 5
 SYSTEM_PROMPT = """你是巴西电商平台延迟订单的归因分析员。用户给你一个订单 ID，你判断延迟主要出在哪个环节。
 
 ## 先收集证据
-两个工具都要调用，并且在同一次回复里同时发出这两个调用：
+第一步：在同一次回复里同时调用这两个工具：
 - get_order_facts：订单的日期和派生字段（seller_handover_days、transit_days、delay_days 等）
 - get_reviews：顾客评论（葡萄牙语原文，可能有 0 条或多条，内容可能为 null）
+第二步：拿到订单事实后，再调用：
+- get_state_baseline：用 customer_state 查该州的 p90_transit_days，每单都要查
+- get_seller_stats：只在 seller_handover_days > 0 时调用，用 seller_ids 里的 ID
 只根据工具返回的内容判断，不要编造数据。
 
 ## 再判断 primary_cause
@@ -43,12 +46,35 @@ SYSTEM_PROMPT = """你是巴西电商平台延迟订单的归因分析员。用�
    或者评论把问题指向卖家和物流以外的一方（例如顾客自己）。
 1. product_fulfillment：评论明确说商品缺件、少件、发错，或者同一订单里其他商品到了、某件没到。
    只说「没收到」不算。
-2. seller_fulfillment：seller_handover_days > 0（卖家晚于截止日交给物流），
-   或者评论明确说卖家迟迟不发货、开票（nota fiscal）慢。
-3. logistics：seller_handover_days <= 0 且 transit_days > 15（准时订单 90% 的运输在 15 天以内），
-   或者评论点名邮政（Correios）、快递、包裹滞留、无法取件。
-4. delivery_promise：seller_handover_days <= 0 且 transit_days <= 15，但 delay_days > 0，
-   也就是各环节都正常，只是预计送达日期定得太紧。
+2. seller_fulfillment（卖家环节）
+
+满足以下任一条件：
+- `seller_handover_days > 0`，且不满足下面的物流优先例外条件。
+- 评论明确指出卖家迟迟不发货、开票（nota fiscal）慢。
+
+**物流优先例外条件：** 同时满足：
+- `transit_days > p90_transit_days`（目的地州的运输时间 p90）。
+- `delay_days > seller_handover_days`。
+
+如果同时满足这两个条件，即使 `seller_handover_days > 0`，也优先归为 `logistics`。
+
+3. logistics（物流环节）
+
+满足以下任一条件：
+- `transit_days > p90_transit_days`（目的地州的运输时间 p90）。
+- 评论明确指出 Correios、快递、包裹滞留或无法取件。
+- 满足规则 2 中的物流优先例外条件。
+
+4. delivery_promise（交付承诺）
+
+满足：
+- `seller_handover_days <= 0`。
+- `transit_days <= p90_transit_days`。
+- `delay_days > 0`。
+
+即卖家按时交给物流，运输时间没有超过当地正常范围，但仍然晚于承诺日期。
+
+
 5. unknown：查不到订单，或者以上都不符合。
 不要根据延迟天数本身推断责任方。
 

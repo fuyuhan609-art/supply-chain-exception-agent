@@ -80,3 +80,16 @@ The model name used in this project changed from deepseek-chat to deepseek-flash
 The seller handed the order to the carrier one day after the estimated handover date, which supports a seller-side issue. However, the 23-day transit time also suggests a possible logistics issue. The review mentions a postal transfer problem and no response from the seller.
 
 The Agent correctly identified conflicting evidence instead of treating the classification as certain. A useful next improvement would be to distinguish the initial seller handover delay from the subsequent carrier transit delay more explicitly.
+
+Rerun with new tools (12/27)
+
+| 版本              | 调用的工具                                       | API 次数 | tokens | primary_cause      | confidence |
+| ----------------- | ------------------------------------------------ | -------- | ------ | ------------------ | ---------- |
+| 旧提示词（12/19） | get_order_facts、get_reviews                     | 2        | 2,911  | seller_fulfillment | low        |
+| 新提示词（12/27） | 上面 2 个 + get_state_baseline、get_seller_stats | 3        | 6,936  | logistics          | high       |
+
+变化的原因：
+新版增加了 get_state_baseline 和 get_seller_stats，提供目的地州的运输时间基准和卖家历史交接表现；同时修改了归因规则，允许在运输异常明显且运输延迟贡献大于卖家交接延迟时，优先归因为 logistics。因此 #10 从 seller_fulfillment 变成 logistics，confidence 从 low 提升到 high。
+
+#10、#8 和人工标注不同，我的判断：
+Agent 的归因是基于现有规则和证据做出的判断，不一定等于人工标注。需要逐单检查订单时间线、评论和历史基准，判断差异来自证据不足、规则边界还是人工标注本身存在主观性。不能为了让结果一致而直接修改 Agent 结论。
