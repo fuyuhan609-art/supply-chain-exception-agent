@@ -93,3 +93,15 @@ Rerun with new tools (12/27)
 
 #10、#8 和人工标注不同，我的判断：
 Agent 的归因是基于现有规则和证据做出的判断，不一定等于人工标注。需要逐单检查订单时间线、评论和历史基准，判断差异来自证据不足、规则边界还是人工标注本身存在主观性。不能为了让结果一致而直接修改 Agent 结论。
+
+## 6. Rule v2 check (12/28)
+
+| 订单     | primary_cause      | confidence          | tokens |
+| -------- | ------------------ | ------------------- | ------ |
+| #8       | delivery_promise   | medium              | 6,835  |
+| #10      | logistics          | medium              | 7,172  |
+| 6cf92785 | seller_fulfillment | medium              | 7,031  |
+| b77b82b6 | seller_fulfillment | high（应为 medium） | 7,533  |
+
+- 归因对了，不代表理由也对：6cf9 的 evidence 说 14 不大于 8，模型会比错大小。
+- 只看评论内容不够，还要对日期：b77b 的破损说的不是这一单。
