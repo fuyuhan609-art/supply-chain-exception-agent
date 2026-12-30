@@ -89,11 +89,28 @@ SYSTEM_PROMPT = """你是巴西电商平台延迟订单的归因分析员。用�
 - no_response：评论明确说联系后没有得到回复。评论不完整或没写结果时，不要加，也不要推测。
 - field_only：评论没有提到任何环节。评论提到了 Correios、卖家或商品问题，就不能加。
 
-## 输出格式（中文）
-primary_cause: <取值>
-confidence: <high / medium / low>
-secondary_tags: <逗号分隔，没有就写 无>
-evidence: <一到三句话：引用具体字段数字，以及评论里的关键原话（葡萄牙语）；有冲突时写明冲突>"""
+## 输出格式
+最终回答只输出一个 json 对象，不要写其他文字，也不要用 ``` 包起来。evidence 用中文写。示例：
+{"primary_cause": "logistics", "confidence": "medium", "secondary_tags": ["field_only"], "evidence": "运输 23 天，超过该州 p90 的 14 天"}
+secondary_tags 没有就写 []。"""
+
+VALID_CAUSES = {"product_fulfillment", "seller_fulfillment", "logistics", "delivery_promise", "unknown"}
+VALID_CONF = {"high", "medium", "low"}
+
+
+def parse_answer(text) -> dict:
+    """把模型的回答变成 dict；不合格就返回 {"error": ...}。"""
+    try:
+        result = json.loads(text)  # 空 1：字符串 → dict
+    except (json.JSONDecodeError, TypeError) as e:
+        return {"error": "invalid_json", "detail": str(e), "raw": text}
+    if not isinstance(result, dict):
+        return {"error": "invalid_json", "detail": "不是 JSON 对象", "raw": text}
+    if result.get("primary_cause") not in VALID_CAUSES:  # 空 2
+        return {"error": "invalid_cause", "raw": text}
+    if result.get("confidence") not in VALID_CONF:  # 空 3、4
+        return {"error": "invalid_confidence", "raw": text}
+    return result
 
 
 def execute_tool(call) -> dict:
@@ -117,7 +134,7 @@ def execute_tool(call) -> dict:
         return {"error": "tool_failed", "detail": f"{type(e).__name__}: {e}"}
 
 
-def run(order_id: str, max_api_calls: int = MAX_API_CALLS) -> str:
+def run(order_id: str, max_api_calls: int = MAX_API_CALLS) -> dict:
     """对一个订单跑完整个循环，返回模型的最终回答；到了上限返回一条说明。"""
     # messages 就是 agent 的全部「记忆」：API 本身不记事，每次都要把完整历史发过去
     messages = [
@@ -148,9 +165,12 @@ def run(order_id: str, max_api_calls: int = MAX_API_CALLS) -> str:
         # ③ 退出条件：模型不再要求调工具。正常是 stop；length 表示回答被截断
         if choice.finish_reason != "tool_calls":
             if choice.finish_reason != "stop":
-                print(f"⚠ 非正常结束：{choice.finish_reason}，回答可能不完整")
+                result = {"error": "bad_finish", "detail": choice.finish_reason}   # 空 5：结束原因
+            else:
+                result = parse_answer(msg.content)                                     # 空 6：检查 msg.content
             print(f"[合计] API {api_calls} 次，工具 {tool_calls} 次，tokens {total_tokens}")
-            return msg.content
+            return {"order_id": order_id, **result, "api_calls": api_calls, "total_tokens": total_tokens}
+            
 
         # ④ 执行模型要求的每一个工具，每个调用都要回一条 role: "tool" 消息
         #    成功还是失败都要回一条，少一条 API 会报 400
@@ -169,11 +189,11 @@ def run(order_id: str, max_api_calls: int = MAX_API_CALLS) -> str:
     # 走到这里说明用完了次数还没得出结论。返回说明而不是抛异常：
     # 以后批量跑 500 单，一单卡住不应该让整批都停下来
     print(f"[合计] API {api_calls} 次，工具 {tool_calls} 次，tokens {total_tokens}")
-    return f"⚠ 达到上限 {max_api_calls} 次 API 调用，未得出结论"
+    return {"order_id": order_id, "error": "max_api_calls", "api_calls": api_calls, "total_tokens": total_tokens}
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("用法：python agent/loop.py <完整 order_id>")
     answer = run(sys.argv[1])
-    print("\n最终回答：\n" + answer)
+    print("\n最终回答：\n" + json.dumps(answer, ensure_ascii=False, indent=2))
