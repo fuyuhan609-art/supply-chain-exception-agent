@@ -17,6 +17,21 @@ from tools import list_delayed_orders
 OUT_PATH = ROOT / "data" / "attribution.jsonl"
 MAX_RETRIES = 2  # 第一次失败后，最多再试 2 次
 
+def load_done() -> set:
+    """读结果文件，返回已经成功的 order_id。失败的不算，下次会重跑。"""
+    done = set()                          # 空集合：像列表，但不会有重复
+    if not OUT_PATH.exists():             # 第一次运行，文件还不存在
+        return done
+    with open(OUT_PATH, encoding="utf-8") as f:
+        for line in f:                    # 一次读一行，一行就是一单
+            try:
+                row = json.loads(line)    # 空 1：这一行字符串 → dict
+            except json.JSONDecodeError:
+                continue                  # 坏行（中断时只写了一半）跳过
+            if "error" not in row:        # 空 2：这一单是成功的
+                done.add(row["order_id"])  # 空 3：放进这一单的 ID
+    return done
+
 def run_with_retry(order_id: str) -> dict:
     """跑一单；失败就重试，返回最后一次的结果。"""
     for attempt in range(MAX_RETRIES + 1):  # 空 1：第一次 + 重试次数
@@ -33,9 +48,12 @@ def run_with_retry(order_id: str) -> dict:
 
 def main(n: int) -> None:
     orders = list_delayed_orders(limit=n)["orders"]  # 空 4：取出订单列表
+    done = load_done()
+    todo = [o for o in orders if o["order_id"] not in done]  # 只留下还没完成的
+    print(f"名单 {len(orders)} 单，已完成 {len(orders) - len(todo)} 单，这次要跑 {len(todo)} 单")
     ok = failed = 0
-    for i, order in enumerate(orders, 1):
-        print(f"\n===== {i}/{len(orders)} {order['order_id']} =====")
+    for i, order in enumerate(todo, 1):
+        print(f"\n===== {i}/{len(todo)} {order['order_id']} =====")
         start = time.time()
         result = run_with_retry(order["order_id"])  # 空 5：这一单的 ID
         result["seconds"] = round(time.time() - start, 1)
