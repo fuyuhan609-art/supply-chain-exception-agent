@@ -16,6 +16,7 @@ from tools import list_delayed_orders
 
 OUT_PATH = ROOT / "data" / "attribution.jsonl"
 MAX_RETRIES = 2  # 第一次失败后，最多再试 2 次
+PAGE_SIZE = 100  # list_delayed_orders 一页最多 100 单
 
 def load_done() -> set:
     """读结果文件，返回已经成功的 order_id。失败的不算，下次会重跑。"""
@@ -46,8 +47,16 @@ def run_with_retry(order_id: str) -> dict:
     result["attempts"] = attempt + 1  # attempt 从 0 开始，所以 +1
     return result
 
+def load_orders(n: int) -> list:
+    """一页一页地取名单，直到取够 n 单。"""
+    orders = []
+    for offset in range(0, n, PAGE_SIZE):       # n=250 时，offset 是 0、100、200
+        page = list_delayed_orders(limit=min(PAGE_SIZE, n - offset), offset=offset)  # 空 1、2
+        orders.extend(page["orders"])           # 空 3：把这一页的订单逐个加进去
+    return orders
+
 def main(n: int) -> None:
-    orders = list_delayed_orders(limit=n)["orders"]  # 空 4：取出订单列表
+    orders = load_orders(n)
     done = load_done()
     todo = [o for o in orders if o["order_id"] not in done]  # 只留下还没完成的
     print(f"名单 {len(orders)} 单，已完成 {len(orders) - len(todo)} 单，这次要跑 {len(todo)} 单")

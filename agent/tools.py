@@ -87,7 +87,22 @@ def get_order_facts(order_id: str) -> dict:
             # 抛异常的话整个 agent 循环会崩掉
             return {"error": "order_not_found", "order_id": order_id}
         columns = [d[0] for d in cur.description]  # 列名，顺序和 row 一致
-    return {col: _to_jsonable(val) for col, val in zip(columns, row)}
+    facts = {col: _to_jsonable(val) for col, val in zip(columns, row)}
+    return add_exception_fields(facts)
+
+
+def add_exception_fields(facts: dict) -> dict:
+    """算好运输超出天数，以及物流优先例外是否成立，不让模型自己算。"""
+    p90 = get_state_baseline(facts["customer_state"]).get("p90_transit_days")
+    transit = facts["transit_days"]
+    handover = facts["seller_handover_days"]
+    delay = facts["delay_days"]
+    if None in (p90, transit, handover, delay):  # 日期不全，算不了
+        return facts
+    excess = round(transit - p90, 1)
+    facts["transit_excess_days"] = excess
+    facts["logistics_exception"] = handover > 0 and excess > handover and delay > handover
+    return facts
 
 
 # 一单可能有 0 条、1 条或多条评论（Olist 里 547 单有多条，768 单没有评论）
@@ -238,7 +253,8 @@ TOOLS = [
             "description": (
                 "查询一个订单的时间线事实：下单、卖家交接截止（limit_date）、交给物流（carrier_date）、"
                 "签收、预计送达日期，以及派生字段 delay_days（>0 表示晚于承诺）、"
-                "seller_handover_days（>0 表示卖家晚于截止日交给物流）、transit_days（物流运输天数），"
+                "seller_handover_days（>0 表示卖家晚于截止日交给物流）、transit_days（物流运输天数）、"
+                "transit_excess_days（运输比该州 p90 多几天）、logistics_exception（物流优先例外是否成立），"
                 "还有订单状态、金额、买卖双方所在州、卖家 ID（seller_ids，多个用逗号分隔）。"
                 "在判断延迟责任环节（卖家 / 物流 / 承诺）之前先调用。不包含评论内容。"
             ),

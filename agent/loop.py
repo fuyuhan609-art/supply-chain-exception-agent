@@ -46,13 +46,15 @@ SYSTEM_PROMPT = """你是巴西电商平台延迟订单的归因分析员。用�
    或者评论把问题指向卖家和物流以外的一方（例如顾客自己）。
 1. product_fulfillment：评论明确说商品缺件、少件、发错，破损，或者同一订单里其他商品到了、某件没到。
    只说「没收到」不算。   破损要确认说的是这一单：如果 review_date 早于 delivered_date，顾客写评论时还没收到这单商品，破损不算这一单的证据。
+   n_items = 1 时，评论提到的其他商品不算同一订单，不能据此判 product_fulfillment；但这一件本身发错或破损仍然算。
 2. seller_fulfillment（卖家环节）
 
 满足以下任一条件：
 - `seller_handover_days > 0`，且不满足下面的物流优先例外条件。
 - 评论明确指出卖家迟迟不发货、开票（nota fiscal）慢。
 
-**物流优先例外条件：** 先算「运输超出天数」= transit_days - p90_transit_days，再同时满足：
+**物流优先例外条件：** 直接看 get_order_facts 返回的 logistics_exception，true 就是成立，false 就是不成立，不要自己重算。
+transit_excess_days 是运输超出天数（transit_days - p90_transit_days）。logistics_exception 为 true 表示卖家晚交，并且：
 - 运输超出天数 > seller_handover_days（物流拖得比卖家更久）。
 - delay_days > seller_handover_days（就算卖家准时，订单还是会晚）。
 
